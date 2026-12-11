@@ -11,6 +11,7 @@ import { modelName, simpleModelMenu, variantSuffix } from "@/lib/simple-model-me
 import { choiceIsSelected, modelChoices, modelSelectionForPick, takesTypedModels, withTypedModels, type ModelChoice } from "@/lib/model-choices";
 export { modelSelectionForPick } from "@/lib/model-choices";
 import { pickerPlacement, type PickerPlacement } from "@/lib/picker-placement";
+import { safeAreaInsets } from "@/lib/safe-area";
 import type { Typeahead } from "@/lib/menu-keys";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
 import { InstanceProviderMark } from "./ProviderIcons";
@@ -262,7 +263,7 @@ export function ModelPicker({
       const anchor = triggerRef.current?.getBoundingClientRect();
       const menu = menuRef.current;
       if (!anchor || !menu) return;
-      const viewport = { width: window.innerWidth, height: window.innerHeight };
+      const viewport = { width: window.innerWidth, height: window.innerHeight, insets: safeAreaInsets() };
       setPlacement((locked) => pickerPlacement(anchor, { width: popoverWidth, height: menu.offsetHeight }, viewport, locked ?? undefined,
         simpleView ? undefined : POPOVER_HEIGHT));
     };

@@ -7,6 +7,7 @@ import { backupNote, configuredModelInstances } from "@/lib/engine-rail";
 import { t } from "@/lib/i18n";
 import type { Typeahead } from "@/lib/menu-keys";
 import { pickerPlacement, type PickerPlacement } from "@/lib/picker-placement";
+import { safeAreaInsets } from "@/lib/safe-area";
 import { shortModelLabel } from "@/lib/model-friendly";
 import { modelName, providerName, simpleModelMenu } from "@/lib/simple-model-menu";
 import { usePopoverDismiss } from "@/hooks/use-popover-dismiss";
@@ -65,7 +66,7 @@ function BackupChooser({ bot, current, exclude, onPick, label, title, buttonRef,
       const menu = menuRef.current;
       if (!anchor || !menu) return;
       setPlacement((locked) => pickerPlacement(anchor, { width: SIMPLE_POPOVER_WIDTH, height: menu.offsetHeight },
-        { width: window.innerWidth, height: window.innerHeight }, locked ?? undefined));
+        { width: window.innerWidth, height: window.innerHeight, insets: safeAreaInsets() }, locked ?? undefined));
     };
     place();
     window.addEventListener("resize", place);

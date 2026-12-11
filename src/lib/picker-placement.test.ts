@@ -48,4 +48,19 @@ describe("where the model menu floats", () => {
     expect(scrolled).toMatchObject({ vertical: "below", edge: "left", left: 800 });
     expect(scrolled.maxHeight).toBe(870 - 732 - PICKER_GAP - PICKER_MARGIN);
   });
+
+  it("keeps clear of a phone's status bar, notch and home indicator", () => {
+    const phone = { width: 390, height: 844, insets: { top: 59, right: 0, bottom: 34, left: 0 } };
+    const above = pickerPlacement(chip(200, 560), { width: 324, height: 600 }, phone, undefined, 600);
+    expect(above).toMatchObject({ vertical: "above", maxHeight: 560 - 59 - PICKER_GAP - PICKER_MARGIN });
+    expect(560 - PICKER_GAP - above.maxHeight).toBeGreaterThanOrEqual(59);
+    const below = pickerPlacement(chip(200, 80), { width: 324, height: 900 }, phone, undefined, 900);
+    expect(below).toMatchObject({ vertical: "below", maxHeight: 844 - 34 - 112 - PICKER_GAP - PICKER_MARGIN });
+  });
+
+  it("stays inside the side insets of a phone held sideways", () => {
+    const sideways = { width: 844, height: 390, insets: { top: 0, right: 47, bottom: 21, left: 47 } };
+    expect(pickerPlacement(chip(10, 10, 40), menu, sideways).left).toBe(47 + PICKER_MARGIN);
+    expect(pickerPlacement(chip(780, 10, 40), menu, sideways).left).toBe(844 - 47 - PICKER_MARGIN - 300);
+  });
 });
