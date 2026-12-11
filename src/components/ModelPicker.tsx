@@ -202,6 +202,12 @@ export function ModelVariantRow({ bot, threadId, updateBotDefault, className, la
 const POPOVER_WIDTH = 420;
 const POPOVER_HEIGHT = 600;
 export const SIMPLE_POPOVER_WIDTH = 324;
+/** The simple menu may grow this tall when the window has room, so the usage rows of several AIs still leave the models in view. */
+export const SIMPLE_POPOVER_HEIGHT = 640;
+/** Height the menu keeps below the usage rows: the search box, a few models and the footer. The usage rows get the rest. */
+export const MODELS_ROOM = 280;
+/** The usage rows never shrink below this; on a short window they scroll inside it instead. */
+export const USAGE_ROWS_FLOOR = 112;
 const MENU_ITSELF = ":scope";
 
 export function ModelPicker({
@@ -264,7 +270,7 @@ export function ModelPicker({
       if (!anchor || !menu) return;
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       setPlacement((locked) => pickerPlacement(anchor, { width: popoverWidth, height: menu.offsetHeight }, viewport, locked ?? undefined,
-        simpleView ? undefined : POPOVER_HEIGHT));
+        simpleView ? SIMPLE_POPOVER_HEIGHT : POPOVER_HEIGHT));
     };
     const settled = (event: Event) => {
       if (event.target instanceof Node && triggerRef.current && event.target.contains(triggerRef.current)) place();
@@ -967,7 +973,8 @@ export function ModelPicker({
       } : { width: popoverWidth }}
       className={cn("menu-surface z-[80] flex flex-col overflow-hidden", motion.className)}
     >
-      <UsageMenuRows engine={selection.instanceId} onPick={revealGroup} onClose={() => close(false)} />
+      <UsageMenuRows engine={selection.instanceId} onPick={revealGroup} onClose={() => close(false)}
+        maxHeight={placement ? Math.max(USAGE_ROWS_FLOOR, placement.maxHeight - MODELS_ROOM) : undefined} />
       {bot.busy ? <BusyModelMenu bot={shown} threadId={threadId} updateBotDefault={busyUpdatesBotDefault} variants={Boolean(active?.capabilities?.modelVariants)} /> : simpleMenu ? (
         <SimpleModelMenu
           menu={simpleMenu}
