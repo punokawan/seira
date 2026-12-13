@@ -1,7 +1,6 @@
 export type Box = { left: number; right: number; top: number; bottom: number };
 export type Size = { width: number; height: number };
 export type Insets = { top: number; right: number; bottom: number; left: number };
-/** The window, less the edges a phone keeps for its status bar, notch and home indicator. */
 export type Viewport = Size & { insets?: Insets };
 export type PickerSide = { vertical: "below" | "above"; edge: "left" | "right" };
 

@@ -2,11 +2,7 @@ import type { Insets } from "./picker-placement";
 
 let probe: HTMLElement | null = null;
 
-/**
- * The edges a phone keeps for its status bar, notch and home indicator, in CSS pixels.
- * A Home Screen app draws behind them (viewport-fit=cover), so a popover placed against the
- * window edge must stay inside them. Desktop browsers and Electron report zero.
- */
+/** `env(safe-area-inset-*)` in CSS pixels. With `viewport-fit=cover`, iOS draws a Home Screen app behind the status bar, notch and home indicator. Desktop browsers and Electron report 0. */
 export function safeAreaInsets(): Insets {
   if (typeof document === "undefined" || !document.body) return { top: 0, right: 0, bottom: 0, left: 0 };
   if (!probe?.isConnected) {
