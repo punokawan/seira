@@ -319,7 +319,6 @@ export function SidebarUsageRing({ simple, shape = "row" }: { simple: boolean; s
 export const USAGE_WARN_WIDENS = "@max-4xl/chathead:has-[[data-usage-warn]]:w-auto @max-4xl/chathead:has-[[data-usage-warn]]:gap-1.5 @max-4xl/chathead:has-[[data-usage-warn]]:px-2";
 
 /** The rows at the top of the open model menu, with a ring for every connected AI that reports usage. */
-/** `maxHeight` caps the rows so the model list below keeps its room; past it they scroll on their own. */
 export function UsageMenuRows({ engine, onPick, onClose, maxHeight }: { engine: string | undefined; onPick?: (engine: string) => void; onClose?: () => void; maxHeight?: number }) {
   if (!useEngineLimits().some(reportsUsage)) return null;
   return (
