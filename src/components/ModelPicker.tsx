@@ -23,6 +23,7 @@ import { approvalModeFor, modelSwitchNeedsAsk } from "../../shared/approval-mode
 import { cn } from "@/lib/cn";
 import { useMenuMotion } from "./MenuMotion";
 import { SimpleModelMenu, type SimpleThinking } from "./SimpleModelMenu";
+import { modelMenuSize, usageRowsMaxHeight } from "@/lib/model-menu-size";
 import { useProviderOrder } from "@/lib/provider-health";
 import { ProviderMenu } from "./ProviderMenu";
 import { apiKeysLabel, ClaudeAccountSelect, engineStatus, FollowBotModelRow, ModelEngineRail, ModelRow, ModelSearch, ScopeToggle } from "./ModelPickerFull";
@@ -199,12 +200,7 @@ export function ModelVariantRow({ bot, threadId, updateBotDefault, className, la
   );
 }
 
-const POPOVER_WIDTH = 420;
-const POPOVER_HEIGHT = 600;
-export const SIMPLE_POPOVER_WIDTH = 324;
-export const SIMPLE_POPOVER_HEIGHT = 640;
-export const MODELS_ROOM = 280;
-export const USAGE_ROWS_FLOOR = 112;
+export { SIMPLE_POPOVER_WIDTH } from "@/lib/model-menu-size";
 const MENU_ITSELF = ":scope";
 
 export function ModelPicker({
@@ -257,7 +253,7 @@ export function ModelPicker({
 
   const floating = typeof document !== "undefined";
   const simpleView = !advanced && !fullView;
-  const popoverWidth = simpleView ? SIMPLE_POPOVER_WIDTH : POPOVER_WIDTH;
+  const { width: popoverWidth, height: popoverHeight } = modelMenuSize(simpleView);
   useLayoutEffect(() => {
     if (!open) return;
     const place = (event?: Event) => {
@@ -267,7 +263,7 @@ export function ModelPicker({
       if (!anchor || !menu) return;
       const viewport = { width: window.innerWidth, height: window.innerHeight };
       setPlacement((locked) => pickerPlacement(anchor, { width: popoverWidth, height: menu.offsetHeight }, viewport, locked ?? undefined,
-        simpleView ? SIMPLE_POPOVER_HEIGHT : POPOVER_HEIGHT));
+        popoverHeight));
     };
     const settled = (event: Event) => {
       if (event.target instanceof Node && triggerRef.current && event.target.contains(triggerRef.current)) place();
@@ -281,7 +277,7 @@ export function ModelPicker({
       window.removeEventListener("scroll", place, true);
       window.removeEventListener("animationend", settled, true);
     };
-  }, [open, popoverWidth, simpleView]);
+  }, [open, popoverWidth, popoverHeight]);
 
   useEffect(() => {
     if (!open || !placement || focusOnPlace.current === null) return;
@@ -970,8 +966,7 @@ export function ModelPicker({
       } : { width: popoverWidth }}
       className={cn("menu-surface z-[80] flex flex-col overflow-hidden", motion.className)}
     >
-      <UsageMenuRows engine={selection.instanceId} onPick={revealGroup} onClose={() => close(false)}
-        maxHeight={placement ? Math.max(USAGE_ROWS_FLOOR, placement.maxHeight - MODELS_ROOM) : undefined} />
+      <UsageMenuRows engine={selection.instanceId} onPick={revealGroup} onClose={() => close(false)} maxHeight={usageRowsMaxHeight(placement?.maxHeight)} />
       {bot.busy ? <BusyModelMenu bot={shown} threadId={threadId} updateBotDefault={busyUpdatesBotDefault} variants={Boolean(active?.capabilities?.modelVariants)} /> : simpleMenu ? (
         <SimpleModelMenu
           menu={simpleMenu}
