@@ -1,3 +1,5 @@
+import { safeAreaInsets } from "./safe-area";
+
 export type Box = { left: number; right: number; top: number; bottom: number };
 export type Size = { width: number; height: number };
 export type Insets = { top: number; right: number; bottom: number; left: number };
@@ -16,6 +18,10 @@ export interface PickerPlacement extends PickerSide {
 export const PICKER_GAP = 6;
 export const PICKER_MARGIN = 8;
 export const PICKER_MAX_HEIGHT = 480;
+
+export function pickerViewport(): Viewport {
+  return { width: window.innerWidth, height: window.innerHeight, insets: safeAreaInsets() };
+}
 
 const NO_INSETS: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
