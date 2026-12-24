@@ -56,8 +56,7 @@ export function AskCard({
   children?: ReactNode;
   footer?: ReactNode;
   onKeyDown?: (event: KeyboardEvent<HTMLDivElement>) => void;
-  /** Work rests on this card and the person's answer alone moves it: it stays in view however far the chat scrolls,
-   * between the bar above the chat (--glass-top) and the message box (--composer-dock), whatever their heights. */
+  /** Work rests on this card and the person's answer alone moves it: it stays in view however far the chat scrolls. */
   stays?: boolean;
 }) {
   return (

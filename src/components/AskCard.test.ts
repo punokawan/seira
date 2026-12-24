@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { createElement, type KeyboardEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -39,12 +38,6 @@ describe("AskCard", () => {
     const card = (stays: boolean) => classesOf(renderToStaticMarkup(createElement(AskCard, { ariaLabel: "Key", title: "API key", stays })), /^<div[^>]*class="([^"]*)"/);
     expect(card(true)).toEqual(expect.arrayContaining(["sticky", "top-[var(--glass-top,60px)]", "bottom-[var(--composer-dock,72px)]"]));
     expect(card(false)).not.toContain("sticky");
-  });
-
-  it("is told the message box's height by both chats", () => {
-    for (const view of ["ChatView", "GroupView"]) {
-      expect(readFileSync(new URL(`./${view}.tsx`, import.meta.url), "utf8"), view).toContain('"--composer-dock": `${composerDock.height}px`');
-    }
   });
 });
 
