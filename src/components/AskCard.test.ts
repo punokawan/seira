@@ -36,7 +36,7 @@ describe("AskCard", () => {
 
   it("stays in view between the bar above the chat and the message box, however tall they are", () => {
     const card = (stays: boolean) => classesOf(renderToStaticMarkup(createElement(AskCard, { ariaLabel: "Key", title: "API key", stays })), /^<div[^>]*class="([^"]*)"/);
-    expect(card(true)).toEqual(expect.arrayContaining(["sticky", "top-[var(--glass-top,60px)]", "bottom-[var(--composer-dock,72px)]"]));
+    expect(card(true)).toEqual(expect.arrayContaining(["sticky", "top-[var(--glass-top,60px)]", "bottom-[var(--transcript-end,72px)]"]));
     expect(card(false)).not.toContain("sticky");
   });
 });
