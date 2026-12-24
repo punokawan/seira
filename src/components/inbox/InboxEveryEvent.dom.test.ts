@@ -13,6 +13,7 @@ vi.mock("../../state/api", () => ({
 }));
 
 import { reducer, initialState, StoreContext, type Action, type AppState, type Bot } from "@/state/store";
+import { setNeedsYou } from "@/state/needs-you";
 import { closeInbox, currentInboxPanel, openInbox, setInboxView } from "@/state/inbox";
 import { setInboxEveryEvent } from "@/lib/notification-preferences";
 import { INBOX_NOW, approvalRow, inboxView, questionRow, reportRow } from "@/testing/inbox-fixture";
@@ -44,7 +45,7 @@ const draw = (child: ReactElement = createElement(InboxPanel)) => act(async () =
 });
 const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
 const click = async (selector: string) => { await act(async () => { document.querySelector<HTMLElement>(selector)!.click(); }); await draw(); };
-const listed = () => all("[data-inbox-row], [data-inbox-event]").map((row) => row.dataset.inboxRow ?? row.dataset.inboxEvent);
+const listed = () => all("[data-inbox-row], [data-inbox-event], [data-inbox-thread]").map((row) => row.dataset.inboxRow ?? row.dataset.inboxEvent ?? row.dataset.inboxThread);
 const pick = async (botId: string) => {
   const select = document.querySelector<HTMLSelectElement>("[data-inbox-bot-filter]")!;
   await act(async () => { select.value = botId; select.dispatchEvent(new Event("change", { bubbles: true })); });
@@ -69,14 +70,15 @@ afterEach(() => {
   setInboxEveryEvent(false);
   closeInbox();
   setInboxView(null);
+  setNeedsYou(null);
   document.body.innerHTML = "";
   vi.unstubAllGlobals();
 });
 
 describe("every event under For your info", () => {
-  const LINES = [approvalRow.id, questionRow.id, messageRow.id, reportRow.id];
+  const LINES = [approvalRow.id, questionRow.id, messageRow.id, reportRow.id, "scout-work"];
 
-  it("is the Inbox as before while it is off", async () => {
+  it("lists the Inbox's lines and unread threads while it is off", async () => {
     await draw();
     expect(listed()).toEqual(LINES);
     expect(document.querySelector("[data-inbox-bot-filter]")).toBeNull();
@@ -101,25 +103,6 @@ describe("every event under For your info", () => {
     expect(row.textContent).not.toContain("**");
     expect(row.textContent).toContain("Done");
     expect(all("[data-inbox-section]").map((label) => label.textContent)).toEqual(["Needs your decision", "For your info"]);
-    expect(document.querySelector("[data-inbox-active]"), "an unread thread is not listed again beside its own event").toBeNull();
-  });
-
-  it("keeps a thread's own row when its events are read or it waits", async () => {
-    setInboxEveryEvent(true);
-    const active = () => document.querySelector("[data-inbox-active]")?.textContent ?? "";
-    const show = async (read: boolean, task: Record<string, unknown>) => {
-      const work = { threadId: "scout-work", title: "Speed check", createdAt: 1, ...task };
-      state = { ...state, notifications: [event("old", "done", 20 * 24 * 60, { read })], bots: state.bots.map((one) => (one.id === "scout" ? { ...one, tasks: [one.tasks![0]!, work] } as Bot : one)) };
-      await draw();
-    };
-    await show(true, { unread: true });
-    expect(active()).toContain("Speed check");
-    await show(false, { unread: true });
-    expect(active()).toBe("");
-    await show(false, { waitingForTeammates: true });
-    expect(active()).toContain("Speed check");
-    await show(false, { activity: "waiting-on-you" });
-    expect(active()).toContain("Speed check");
   });
 
   it("never changes what needs the person", async () => {
@@ -199,6 +182,19 @@ describe("every event under For your info", () => {
     expect(server.calls, "the lines are read already").not.toContain("POST /api/inbox/read-all");
     expect(server.calls).toContain("POST /api/notifications/read-all");
     expect(state.notifications.every((one) => one.read)).toBe(true);
+  });
+
+  it("offers Mark all as read while an answered ask is the only event the server has unread", async () => {
+    state = { ...state, bots: state.bots.map((one) => ({ ...one, tasks: one.tasks!.map((task) => ({ ...task, unread: false })) })), notifications: [event("answered", "question", 5, { requestId: "req-answered" })] };
+    act(() => { setInboxView(inboxView([])); setNeedsYou([]); });
+    await draw();
+    expect(document.querySelector("[data-inbox-mark-all]"), "events are not shown").toBeNull();
+    setInboxEveryEvent(true);
+    await draw();
+    expect(document.querySelector('[data-inbox-event="answered"]')!.hasAttribute("data-unread")).toBe(false);
+    await click("[data-inbox-mark-all]");
+    expect(server.calls).toContain("POST /api/notifications/read-all");
+    expect(document.querySelector("[data-inbox-mark-all]")).toBeNull();
   });
 
   it("turns on and off from Inbox options", async () => {

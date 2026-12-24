@@ -5,11 +5,11 @@ import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { useAdvancedMode } from "@/lib/interface-mode";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
+import { useWhatsAppImports } from "@/lib/whatsapp-imports";
 import { useWhatsAppInstall } from "@/lib/whatsapp-install";
-import { useWhatsAppLinkFixture } from "@/lib/whatsapp-link-fixture";
-import { useWhatsAppNumbersFixture } from "@/lib/whatsapp-numbers-fixture";
-import { WhatsAppLinkDialog } from "./WhatsAppLinkDialog";
-import { WhatsAppNumbersPage } from "./WhatsAppNumbersPage";
+import { useWhatsAppNumbers } from "@/lib/whatsapp-numbers";
+import { WhatsAppImportCards } from "./WhatsAppImportCards";
+import { WhatsAppNumbersDialogs, type WhatsAppLinking } from "./WhatsAppNumbersDialogs";
 import { WHATSAPP_INSTALL_STEPS, whatsappInstallShare, type WhatsAppInstall, type WhatsAppInstallStep } from "../../shared/whatsapp-app";
 
 const pill = "inline-flex h-7 min-w-[64px] shrink-0 items-center justify-center gap-2 rounded-full bg-control/80 px-3 text-[13px] font-medium leading-5 text-ink transition-colors hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
@@ -154,30 +154,26 @@ export function WhatsAppCard({ state, advanced, onInstall, onInstallFromFile, on
 
 /** The card in the Apps panel while the preview is on. `onShown` hears if there is a card: only an owner or admin gets
  * one, and only when this computer can have WhatsApp. */
-export function WhatsAppAppsCard({ onShown }: { onShown?: (shown: boolean) => void }) {
+export function WhatsAppAppsCard({ onShown, bots, sections }: {
+  onShown?: (shown: boolean) => void;
+  bots: readonly { id: string; name: string; section?: string; movedTo?: unknown }[];
+  /** The names of the departments. */
+  sections: readonly string[];
+}) {
   const advanced = useAdvancedMode();
   const { state, install, installFromFile } = useWhatsAppInstall(useOwnerOrAdmin() === true);
   const shown = state !== null;
   useEffect(() => onShown?.(shown), [onShown, shown]);
-  const [linking, setLinking] = useState(false);
-  const link = useWhatsAppLinkFixture(linking);
+  const [linking, setLinking] = useState<WhatsAppLinking | null>(null);
   const [numbersOpen, setNumbersOpen] = useState(false);
-  const numbers = useWhatsAppNumbersFixture();
+  const numbers = useWhatsAppNumbers(numbersOpen, bots);
+  const imports = useWhatsAppImports(state?.phase === "installed");
   if (!state) return null;
   return (
     <>
-      <WhatsAppCard state={state} advanced={advanced} onInstall={install} onInstallFromFile={installFromFile} onLink={() => setLinking(true)} onOpenNumbers={() => setNumbersOpen(true)} />
-      <WhatsAppNumbersPage open={numbersOpen} controls={numbers} suspended={linking} onLink={() => setLinking(true)} onClose={() => setNumbersOpen(false)} />
-      <WhatsAppLinkDialog
-        open={linking}
-        link={link}
-        onClose={() => setLinking(false)}
-        onDone={(number) => {
-          numbers.add(number);
-          setLinking(false);
-          setNumbersOpen(true);
-        }}
-      />
+      <WhatsAppCard state={state} advanced={advanced} onInstall={install} onInstallFromFile={installFromFile} onLink={() => setLinking({})} onOpenNumbers={() => setNumbersOpen(true)} />
+      {imports.imports.length > 0 && !numbersOpen && <div className="min-w-0 px-2 @xl:col-span-2"><WhatsAppImportCards imports={imports.imports} onClose={imports.close} /></div>}
+      <WhatsAppNumbersDialogs open={numbersOpen} onOpen={setNumbersOpen} linking={linking} onLinking={setLinking} numbers={numbers} imports={imports} bots={bots} sections={sections} />
     </>
   );
 }

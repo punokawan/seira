@@ -37,7 +37,10 @@ const call = async (method: string, path: string, body?: unknown) => {
 };
 /** The end of one group makes the server look at the others. */
 async function runs(at: { botId: string; threadId: string }, more: Partial<PlannedTask> = {}): Promise<string> {
-  const decoy = await newBot("Decoy"), id = running(at, LOCAL_APPROVER, { selection: MODEL, ...more }, null);
+  const decoy = await newBot("Decoy");
+  // The server answers for a new bot before it reviews the running groups. Its next answer comes after that review, which would stop a group whose model is not allowed.
+  await call("GET", "/api/subagent-groups/models");
+  const id = running(at, LOCAL_APPROVER, { selection: MODEL, ...more }, null);
   running(decoy, LOCAL_APPROVER, {}, null);
   await call("POST", `/api/bots/${decoy.botId}/interrupt`, { threadId: decoy.threadId });
   await expect.poll(() => outcome(id), { timeout: 20_000 }).not.toBe("running");
@@ -52,7 +55,7 @@ const said = async (threadId: string) => ((await call("GET", `/api/threads/${thr
 it("counts the task for its chat, shows nothing of its thread, and starts no other once the cap is reached", async () => {
   const at = await newBot("Ada");
   await call("PUT", "/api/subagent-groups/models", { models: [] });
-  expect(await runs(at), "no model is allowed yet").toBe("refused");
+  expect(await runs(at), "no model is allowed yet").toBe("model_not_allowed");
   expect(await call("PUT", "/api/subagent-groups/models", { models: [MODEL] })).toEqual({ models: [MODEL] });
   const first = await newBot("Bound");
   expect(await runs(first, { provider: BINDING }), "the plan names another account than the server's").toBe("refused");

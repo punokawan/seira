@@ -25,7 +25,7 @@ import type { QuestionRequestCardData } from "./ask-question.ts";
 import type { AutomationLine, RoutineRunCardData } from "./routine-run.ts";
 import type { WidgetPayload } from "./widget.ts";
 import type { AppFromRef, AppPayload, AppPointedRef } from "./app.ts";
-import type { GroupGoalRunCardData } from "./group-goal-run.ts"; import type { BurstCardData } from "./burst.ts";
+import type { GroupGoalRunCardData } from "./group-goal-run.ts"; import type { BurstCardData } from "./burst.ts"; import type { SubagentGroupField } from "./subagent-group.ts";
 import type { RuntimeEvent } from "./runtime-events.ts";
 import type { NotificationLogEntry } from "./notification.ts";
 import type { Routine, RoutineRun } from "./routines.ts"; import type { WorkflowFrame } from "./workflows.ts";
@@ -422,7 +422,7 @@ export type CardAnswerer = (
 export const EXCERPT_SUMMARY_HEADER = "Historical excerpts in chronological order; newer corrections override older requests. These excerpts may omit earlier details.";
 
 /** One transcript line, serialized as stored. */
-export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCardFields, TeamSuggestionFields, WaitLineField, BugReportField, SuggestedRepliesField, TaskSuggestionsField, TodoBatchField, UiPlaceField, ThemeCardField, ThreadLineFields, WhiteboardMessageFields, DocumentMessageFields, SheetMessageFields {
+export interface WireMessage extends ServerTextLine, HelperIntroField, SetupCardFields, TeamSuggestionFields, WaitLineField, BugReportField, SuggestedRepliesField, TaskSuggestionsField, SubagentGroupField, TodoBatchField, UiPlaceField, ThemeCardField, ThreadLineFields, WhiteboardMessageFields, DocumentMessageFields, SheetMessageFields {
   roomRequest?: { id: string; phase: "request" | "result" };
   id: string;
   role: "bot" | "user";
@@ -880,7 +880,7 @@ export interface WireGroup {
   working: boolean;
   /** A direct-message channel's turn limit (minutes without progress). Null on the wire means the global group limit. Channel conversations store theirs on each task. */
   turnTimeoutMinutes?: number | null;
-  /** Turns each member who answers a person's message takes, in order, before the room waits again; absent = 1. The last of several is marked final. */ turnsPerMember?: number;
+  /** Turns each member who answers a person's message takes, in order, before the room waits again; absent = 1. The last of several is marked final. */ turnsPerMember?: number; /** Named groups of this room's bots, each reached with @ and its name. */ mentionGroups?: RoomMentionGroup[];
   /** Members the person stopped in this room ("stop @Bot"), by bot id. A
    * held member gets no turn until it is @mentioned again or resumed. */
   holds?: Record<string, RoomHold>;
@@ -901,7 +901,7 @@ export interface RoomQueueEntry {
   /** Who a queued member waits on: the member running now, else the one speaking (or the one ahead). `busyIn`: where it runs now outside this room, another room's thread (`groupId` set) or a thread of its own; it starts here when that finishes. */
   waitingForBotId?: string; busyIn?: { groupId?: string; threadId: string };
   assignmentId?: string;
-}
+} /** A named group of a room's bots. A bot that leaves the room leaves the group, so one can be empty. */ export interface RoomMentionGroup { name: string; memberIds: string[] }
 
 /** One member's hold in a room: when the person stopped it, and whether the
  * room has already said so (the held line is written once per hold). */

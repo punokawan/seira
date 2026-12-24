@@ -38,6 +38,8 @@ import { loadedThreadReplies, RoomThreadCopyLink, RoomThreadPill, shownInRoom } 
 import { canReplyInThread, replyInThread, RoomThreadPanel } from "./RoomThreadPanel";
 import { RoomThreadSummaries } from "./RoomThreadSummaries";
 import { RoomActivityRow, RoomToolChip } from "./RoomToolChip";
+import { TrackingContext } from "./TrackingLine";
+import { useTrackingView } from "@/state/thread-tracking";
 import { ClusterLabel } from "./RoomClusterLabel";
 import { copyItem, directChatItem, replyAndCopy, replyInThreadItem, roomPin, useBotMessageMenu, userMessageMenu, userSaveItems } from "./message-menu";
 import { forkMessageItem, ForkLinks } from "./ForkMessage";
@@ -109,7 +111,7 @@ import { RoomHeader } from "./RoomHeader";
 import { useChatFindRequests, useChatFindShortcut } from "@/lib/chat-find";
 import { advancedRoomHeader, simpleRoomHeader } from "@/lib/room-panel";
 import { AdvancedRoomHeader } from "./AdvancedRoomHeader";
-import { roomDepartments } from "../../shared/room-mentions";
+import { roomTagPeers } from "@/lib/mention-groups";
 
 const USER_COLLAPSE_CHARS = 600;
 const USER_COLLAPSE_LINES = 8;
@@ -155,7 +157,7 @@ function RoomTextMessage({
   const speakerBot = members.find((member) => member.id === m.from?.botId);
   const tts = state.config?.macAppStore ? undefined : state.config?.tts;
   const localVoice = !state.config?.macAppStore && localSystemVoiceActive();
-  const botText = rawText; const teammates = useTeammates(); const peers = useMemo(() => [...members, ...(group.dm ? [] : roomDepartments(members).map(({ name }) => ({ name }))), ...teammates.peers], [group.dm, members, teammates]);
+  const botText = rawText; const teammates = useTeammates(); const peers = useMemo(() => [...members, ...roomTagPeers(group, members), ...teammates.peers], [group.dm, group.mentionGroups, members, teammates]);
   const pin = roomPin(group, m, dispatch);
   const threadable = !group.dm && canReplyInThread(m);
   const openThread = () => replyInThread(dispatch, group.threadId, m);
@@ -547,6 +549,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
   );
   const speaker = members.find((b) => b.id === group.busyBotId);
   const threadWorking = roomThreadWorking(group, group.threadId);
+  const tracking = useTrackingView(group, group.threadId, group.messages, threadWorking, state.bots, dispatch);
   const threadSpeakerId = roomThreadSpeakerId(group, group.threadId);
   const threadSpeaker = threadSpeakerId ? members.find((b) => b.id === threadSpeakerId) : undefined;
   const setupPending = !remoteClient && roomNeedsSetup(group);
@@ -750,7 +753,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
           ) : hiddenCount > 0 || group.hasMore ? (
             <div ref={topSentinelRef} className="h-2 w-full pointer-events-none" aria-hidden="true" />
           ) : null}
-          <Transcript
+          <TrackingContext value={tracking}><Transcript
             group={group}
             members={members}
             locale={activeLocale()}
@@ -760,7 +763,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
             unreadDividerId={unreadDivider.messageId}
             unreadDividerFading={unreadDivider.fading}
             onReply={selectReply}
-          />
+          /></TrackingContext>
           {laterCount > 0 && (
             <div className="flex justify-center">
               <button

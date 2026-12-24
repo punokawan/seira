@@ -47,7 +47,10 @@ where they belong instead of adding new places.
   pinned message) is fine: it opens a menu and is gone when there is nothing
   to show.
 - **No count badges and no "needs you" summaries** above the sidebar list or
-  in the header. A status mark on the row it belongs to is fine.
+  in the header. A status mark on the row it belongs to is fine. The Inbox
+  shows one number, what needs the person: on its sidebar row, on its button in
+  the desktop window's top bar, in the browser tab's title and on the app's icon.
+- **Unread is a blue dot**, never a bell, with the word Unread for a screen reader.
 - **Settings for one bot live in its bot panel.** App-wide settings live in
   Settings. Don't add a second home for the same setting.
 - **No new settings.** No new global settings, toggles or hidden flags. Make
@@ -98,6 +101,9 @@ where they belong instead of adding new places.
   admin changes it; a bot can read it but not change it. The group shows it only when Codex is set up.
   A thirteenth (2026-12-23): **Pinned bots above other apps** in Settings → Appearance → Look, in the desktop app.
   It is off by default and is the only control of that strip. It is separate from Glance and from **Pinned bots on the right**.
+  A fourteenth (2026-12-24): **Models for helper tasks** in Settings → You and your bots, in Advanced, where helper tasks are on.
+  Nothing is allowed by default, because helpers spend on the person's account. Each person chooses for the tasks they approve.
+  It saves on Save, not on each change, because taking a model back ends the tasks that run on it. The page says so first.
 - **Two places outside the window, and no more.** Glance (2026-11-23) is a small
   visor at the top centre of the screen in the desktop app. On Linux Wayland
   the visor shows through a small X11 (XWayland) helper process, because a

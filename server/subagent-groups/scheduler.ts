@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 
 import type { HandoffPace } from "../handoff-ticks.ts";
 import { clip } from "../runtime/tree.ts";
+import type { TaskChanges } from "./kept-changes.ts";
 import type { PlannedTask } from "./plan.ts";
 import { endTask, ended, planDigest, settleGroup, type GroupStore, type GroupTask, type PlanLimits, type SubagentGroup } from "./store.ts";
 
@@ -34,8 +35,8 @@ export interface TaskRun {
 }
 
 export type TaskRunResult =
-  | { ok: true; text: string }
-  | { ok: false; outcome: "provider_error" | "stalled" | "denied" | "refused"; text: string };
+  | { ok: true; text: string; changes?: TaskChanges }
+  | { ok: false; outcome: "provider_error" | "stalled" | "denied" | "refused" | "model_not_allowed"; text: string };
 
 export interface GroupResult {
   /** The same for every attempt: the receiver drops one it already has. */
@@ -97,6 +98,8 @@ export interface GroupSchedulerOptions {
   store: GroupStore;
   runner: GroupRunner;
   limits?: Partial<GroupLimits>;
+  /** Called with each stored change of a group. What it throws is logged, and changes nothing. */
+  changed?(group: SubagentGroup): void;
   /** True while this server may start no work: nothing is approved, started or delivered then. */
   held?(): boolean;
   now?: () => number;
@@ -120,9 +123,14 @@ function expire(group: SubagentGroup, now: number): boolean {
 /** Two schedulers of one store would each take the other's runs for cut ones. */
 const scheduled = new WeakSet<GroupStore>();
 
-export function createGroupScheduler({ store, runner, held = () => false, now = Date.now, log = (line) => console.error("subagent groups:", line), ...options }: GroupSchedulerOptions): GroupScheduler {
-  if (scheduled.has(store)) throw new Error("this store has a scheduler already");
-  scheduled.add(store);
+export function createGroupScheduler({ store: stored, runner, changed = () => {}, held = () => false, now = Date.now, log = (line) => console.error("subagent groups:", line), ...options }: GroupSchedulerOptions): GroupScheduler {
+  if (scheduled.has(stored)) throw new Error("this store has a scheduler already");
+  scheduled.add(stored);
+  const store: GroupStore = { ...stored, change(id, edit) {
+    const group = stored.change(id, edit);
+    if (group) try { changed(group); } catch (error) { log(`the change of group ${id} was not shown: ${String(error)}`); }
+    return group;
+  } };
   const limits: GroupLimits = { ...DEFAULT_GROUP_LIMITS, ...options.limits };
   /** Every run that has not settled, a cancelled one too: its engine may still be stopping. */
   const runs = new Map<string, { groupId: string; taskId: string; abort: AbortController; cut?: true }>();
@@ -158,7 +166,7 @@ export function createGroupScheduler({ store, runner, held = () => false, now = 
       const task = taskOf(group, taskId);
       if (task?.status !== "running") continue;
       if (isDue(group, task, at)) endTask(task, at, "failed", { outcome: "expired" });
-      else if (result.ok) endTask(task, at, "completed", { outcome: "done", text: result.text });
+      else if (result.ok) endTask(task, at, "completed", { outcome: "done", text: result.text, ...(result.changes ? { changes: result.changes } : {}) });
       else endTask(task, at, "failed", { outcome: result.outcome, text: result.text });
       changed = true;
     }
@@ -332,7 +340,13 @@ export function createGroupScheduler({ store, runner, held = () => false, now = 
       while (startNext(stuck));
       for (const group of open()) if (group.phase === "done" && !delivering.has(group.id)) void deliver(group);
       if (now() - prunedAt >= PRUNE_EVERY_MS) {
-        store.prune(now() - PRUNE_AFTER_MS);
+        const old = now() - PRUNE_AFTER_MS;
+        // Withdrawn first, so that its line in the chat does not ask for an approval any more.
+        for (const id of store.stoppableIds()) {
+          const group = store.get(id);
+          if (group && group !== "unreadable" && group.phase === "proposed" && group.createdAt < old) scheduler.cancel(id);
+        }
+        store.prune(old);
         prunedAt = now();
         untidy = true;
       }

@@ -178,7 +178,7 @@ describe("running a task that changes files", () => {
   const kept = (more: Partial<GroupWorkspaces> = {}) => {
     const order: string[] = [];
     const note = <T,>(name: string, value: T) => vi.fn(async () => { order.push(name); return value; });
-    return { order, workspaces: { ...workspaces, freeze: note("freeze", { revision: "", leftOut: [] }), openWriter: note("open", opened), holds: vi.fn(() => true), collect: note("collect", { revision: "", changed: [] }), discard: note("discard", undefined), ...more } };
+    return { order, workspaces: { ...workspaces, freeze: note("freeze", { revision: "", leftOut: [] }), openWriter: note("open", opened), holds: vi.fn(() => true), collect: note("collect", { revision: "", changed: ["api/a"], changes: { state: "kept" as const, files: 1 } }), discard: note("discard", undefined), ...more } };
   };
   const inBox = (play: typeof answers extends (text: string) => infer Play ? Play : never) => (turn: SendTurnInput, say: (event: Said) => void) => { turn.heldBox!.holds({} as never); play(turn, say); };
 
@@ -186,11 +186,14 @@ describe("running a task that changes files", () => {
     const { order, workspaces: spaces } = kept();
     const stops = [false, true];
     const one = played(inBox(answers("Written.")), { capabilities: { sessionModelSwitch: "unsupported" }, endSession: async () => { order.push("end"); return stops.shift()!; } });
-    expect(await runnerFor(one.adapter, { workspaces: spaces }, [writer]).run(taskRun(plan))).toEqual({ ok: true, text: "Written." });
+    expect(await runnerFor(one.adapter, { workspaces: spaces }, [writer]).run(taskRun(plan))).toEqual({ ok: true, text: "Written.", changes: { state: "kept", files: 1 } });
     expect(order).toEqual(["freeze", "open", "end", "end", "collect", "discard"]);
     expect(spaces.holds).toHaveBeenCalledWith("group", opened, {});
     expect(one.turns).toHaveLength(1);
     expect(one.turns[0]).toMatchObject({ ...opened, approvalMode: "full", sessionReset: true, system: expect.stringContaining('["api"]') });
+    expect(one.turns[0]!.system).toContain("decides whether to bring them into their folder, so say in your last message what you changed");
+    for (const words of [".mcp.json", ".gitignore covers are left out"]) expect(one.turns[0]!.system).toContain(words);
+    expect(one.turns[0]!.system).toContain("more than 1000 files or 100 MB are not kept");
     expect(one.turns[0]).not.toHaveProperty("guestConfined");
   });
 
@@ -380,7 +383,7 @@ describe("what is checked at every start", () => {
   ])("refuses %s, and sends nothing to any provider", async (_name, more, engines, authority, words) => {
     const one = played(answers("No."));
     const result = await runnerFor(one.adapter, {}, engines, { ...allowed, ...authority }).run(taskRun(task(more)));
-    expect(result).toMatchObject({ ok: false, outcome: "refused", text: expect.stringContaining(words) });
+    expect(result).toMatchObject({ ok: false, outcome: words === "no longer approved" ? "model_not_allowed" : "refused", text: expect.stringContaining(words) });
     expect(one.turns).toEqual([]);
     expect(left()).toEqual([]);
   });

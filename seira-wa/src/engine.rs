@@ -1,7 +1,7 @@
 //! The command loop: it reads the commands of the server, hands them to a [`Backend`] and writes the
 //! events that answer them. It opens no network port.
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::future::poll_fn;
 use std::io::{BufRead, Write};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -70,7 +70,7 @@ where
     ///
     /// The first frame that breaks the contract and the first event that cannot be written end it
     /// with an error. In every case it cancels the commands that still run and waits for them; they
-    /// get no result. The numbers are connected while it runs.
+    /// get no result. The numbers that the server names are connected while it runs.
     pub async fn serve(
         self: &Arc<Self>,
         input: impl BufRead + Send + 'static,
@@ -99,6 +99,7 @@ where
             while commands.try_join_next().is_some() {}
             match Command::parse(&frame?)? {
                 Command::Shutdown => break,
+                Command::Numbers(list) => self.backend.serve_only(list.numbers).await,
                 Command::Stored(answer) => {
                     self.gate.resolve(
                         answer.number.as_str(),
@@ -161,12 +162,13 @@ where
         let Ok(free) = Arc::clone(&self.free).try_acquire_owned() else {
             return self.fail(&id, &number, ResultError::RateLimited);
         };
-        let Some(only) = OneCommand::begin(&self.busy, &number) else {
+        let stop = self.stop.child_token();
+        let Ok(only) = OneCommand::begin(&self.busy, &number, Some(stop.clone())) else {
             return self.fail(&id, &number, ResultError::Rejected);
         };
         let engine = Arc::clone(self);
         commands.spawn(async move {
-            let result = caught(engine.run_link(&id, &number, how)).await;
+            let result = caught(engine.run_link(stop, &id, &number, how)).await;
             drop((only, free));
             engine.finish(&id, &number, result.map(|()| None));
         });
@@ -174,12 +176,12 @@ where
 
     async fn run_link(
         &self,
+        stop: CancellationToken,
         id: &OpaqueId,
         number: &OpaqueId,
         how: Link,
     ) -> Result<(), BackendError> {
         let (id, number) = (id.as_str(), number.as_str());
-        let stop = self.stop.clone();
         self.emit(&Event::Status {
             number,
             state: State::Pairing,
@@ -219,15 +221,33 @@ where
         Ok(())
     }
 
+    /// A link of the number that still runs is cancelled first, so its code links nothing any more.
     fn logout(self: &Arc<Self>, commands: &mut JoinSet<()>, id: OpaqueId, number: OpaqueId) {
         let Ok(free) = Arc::clone(&self.free).try_acquire_owned() else {
             return self.fail(&id, &number, ResultError::RateLimited);
         };
-        let Some(only) = OneCommand::begin(&self.busy, &number) else {
+        let mut begun = OneCommand::begin(&self.busy, &number, None);
+        if matches!(&begun, Err(Running { link: None, .. })) {
             return self.fail(&id, &number, ResultError::Rejected);
-        };
+        }
         let engine = Arc::clone(self);
         commands.spawn(async move {
+            let only = loop {
+                match begun {
+                    Ok(only) => break only,
+                    Err(Running {
+                        link: Some(link),
+                        ended,
+                    }) => {
+                        link.cancel();
+                        ended.cancelled().await;
+                    }
+                    Err(Running { link: None, .. }) => {
+                        return engine.fail(&id, &number, ResultError::Rejected);
+                    }
+                }
+                begun = OneCommand::begin(&engine.busy, &number, None);
+            };
             let logout = async {
                 let stop = engine.stop.clone();
                 engine.backend.logout(stop, number.as_str()).await
@@ -344,7 +364,16 @@ enum Link {
     Code(Phone),
 }
 
-type Numbers = Arc<Mutex<HashSet<OpaqueId>>>;
+type Numbers = Arc<Mutex<HashMap<OpaqueId, Running>>>;
+
+/// The link or logout that a number has now.
+#[derive(Clone)]
+struct Running {
+    /// Cancels a link. A logout has none.
+    link: Option<CancellationToken>,
+    /// Cancelled when the command has ended.
+    ended: CancellationToken,
+}
 
 /// The only link or logout of a number. Another can begin when this is dropped.
 struct OneCommand {
@@ -353,8 +382,19 @@ struct OneCommand {
 }
 
 impl OneCommand {
-    fn begin(busy: &Numbers, number: &OpaqueId) -> Option<Self> {
-        lock(busy).insert(number.clone()).then(|| Self {
+    /// Gives the command that the number already has when it has one.
+    fn begin(
+        busy: &Numbers,
+        number: &OpaqueId,
+        link: Option<CancellationToken>,
+    ) -> Result<Self, Running> {
+        let mut running = lock(busy);
+        if let Some(other) = running.get(number) {
+            return Err(other.clone());
+        }
+        let ended = CancellationToken::new();
+        running.insert(number.clone(), Running { link, ended });
+        Ok(Self {
             busy: Arc::clone(busy),
             number: number.clone(),
         })
@@ -363,11 +403,13 @@ impl OneCommand {
 
 impl Drop for OneCommand {
     fn drop(&mut self) {
-        lock(&self.busy).remove(&self.number);
+        if let Some(running) = lock(&self.busy).remove(&self.number) {
+            running.ended.cancel();
+        }
     }
 }
 
-fn lock(busy: &Numbers) -> MutexGuard<'_, HashSet<OpaqueId>> {
+fn lock(busy: &Numbers) -> MutexGuard<'_, HashMap<OpaqueId, Running>> {
     busy.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

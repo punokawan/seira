@@ -5,12 +5,14 @@ import type { NeedsYouItem } from "../../../shared/today";
 import { useInboxEveryEvent } from "@/lib/notification-preferences";
 import { useNeedsYou } from "@/state/needs-you";
 import { api, useStore, type Action } from "@/state/store";
+import { type AttentionThread } from "../SidebarBotActivity";
+import { threadRecency } from "../SidebarThreadRow";
 import { inboxFixes, type InboxListItem } from "./inbox-view";
 
 /** The Inbox files a line as its notification goes out, or up to an assistant's answer earlier. */
-const SAME_EVENT_MS = 10 * 60_000;
+export const SAME_EVENT_MS = 10 * 60_000;
 
-const ASKS: ReadonlySet<NotifyKind> = new Set(["approval", "question", "sign-in", "secret"]);
+export const ASKS: ReadonlySet<NotifyKind> = new Set(["approval", "question", "sign-in", "secret"]);
 const FAILURES: ReadonlySet<NotifyKind> = new Set(["routine-failed", "turn-failed", "incident"]);
 
 const squash = (text: string): string => text.replace(/\s+/g, " ").trim();
@@ -22,7 +24,7 @@ function sameWords(line: string, entry: NotificationLogEntry): boolean {
   return said === text || said.startsWith(`${text} → `) || (said.endsWith("…") && text.startsWith(said.slice(0, -1).trimEnd()));
 }
 
-const nearest = (entries: readonly NotificationLogEntry[], at: number): NotificationLogEntry | undefined =>
+export const nearest = (entries: readonly NotificationLogEntry[], at: number): NotificationLogEntry | undefined =>
   entries.reduce<NotificationLogEntry | undefined>((best, entry) => (!best || Math.abs(entry.at - at) < Math.abs(best.at - at) ? entry : best), undefined);
 
 function eventsOfRow(row: InboxRow, inboxThread: string | null, entries: readonly NotificationLogEntry[]): NotificationLogEntry[] {
@@ -47,34 +49,36 @@ export function unlistedEvents(entries: readonly NotificationLogEntry[], view: I
     const entry = eventOfFix(item, entries);
     if (entry) listed.add(entry.id);
   }
-  // With the Inbox known, an ask it no longer lists waits on nobody, so it is not unread news.
+  const waiting = new Set(needs?.flatMap((item) => (item.kind === "question" ? [item.threadId] : [])));
+  const answered = (entry: NotificationLogEntry) => Boolean(view && needs && entry.requestId) && ASKS.has(entry.kind) && !waiting.has(entry.threadId);
   return entries.filter((entry) => !listed.has(entry.id))
-    .map((entry) => (view && !entry.read && entry.requestId && ASKS.has(entry.kind) ? { ...entry, read: true } : entry));
+    .map((entry) => (!entry.read && answered(entry) ? { ...entry, read: true } : entry));
 }
 
 const NO_EVENTS: NotificationLogEntry[] = [];
 
-/** Every event as For your info lists it beside the Inbox's own lines; none unless the person asked for every event. */
-export function useInboxEvents(view: InboxView | null): { shown: boolean; events: NotificationLogEntry[] } {
+/** Every event as For your info lists it beside the Inbox's own lines; none unless the person asked for every event.
+ * `unread`: the server still has an unread event, one that is not listed or shows as read included. */
+export function useInboxEvents(view: InboxView | null): { shown: boolean; events: NotificationLogEntry[]; unread: boolean } {
   const { state } = useStore();
   const needs = useNeedsYou();
   const shown = useInboxEveryEvent();
   const events = useMemo(() => (shown ? unlistedEvents(state.notifications, view, needs) : NO_EVENTS), [shown, state.notifications, view, needs]);
-  return { shown, events };
+  return { shown, events, unread: shown && state.notifications.some((entry) => !entry.read) };
 }
 
-export type InfoItem = InboxListItem | { kind: "event"; entry: NotificationLogEntry };
+export type InfoItem = InboxListItem | { kind: "event"; entry: NotificationLogEntry } | { kind: "thread"; thread: AttentionThread };
 
-const timeOf = (item: InfoItem): number => (item.kind === "event" ? item.entry.at : item.kind === "row" ? item.row.at : item.rows[0]!.at);
+const timeOf = (item: InfoItem): number => (item.kind === "event" ? item.entry.at : item.kind === "thread" ? threadRecency(item.thread.task) : item.kind === "row" ? item.row.at : item.rows[0]!.at);
 
-/** The news and the events as one list, newest first. */
-export const withEvents = (items: readonly InboxListItem[], events: readonly NotificationLogEntry[]): InfoItem[] =>
-  [...items, ...events.map((entry): InfoItem => ({ kind: "event", entry }))].sort((a, b) => timeOf(b) - timeOf(a));
+/** The news, the events and the unread conversations as one list, newest first. */
+export const withEvents = (items: readonly InboxListItem[], events: readonly NotificationLogEntry[], threads: readonly AttentionThread[] = []): InfoItem[] =>
+  [...items, ...events.map((entry): InfoItem => ({ kind: "event", entry })), ...threads.map((thread): InfoItem => ({ kind: "thread", thread }))].sort((a, b) => timeOf(b) - timeOf(a));
 
 export const ALL_BOTS = "all";
 
-/** The bots that the news and the events come from, each once, by name. */
-export function infoBots(rows: readonly InboxRow[], events: readonly NotificationLogEntry[]): Array<{ id: string; name: string }> {
+/** The bots that the news, the events and the unread conversations come from, each once, by name. */
+export function infoBots(rows: readonly InboxRow[], events: ReadonlyArray<Pick<NotificationLogEntry, "botId" | "botName">>): Array<{ id: string; name: string }> {
   const names = new Map<string, string>();
   for (const { botId, botName } of events) if (botId && !names.has(botId)) names.set(botId, botName);
   for (const { from } of rows) if (from.botId && !names.has(from.botId)) names.set(from.botId, from.name);

@@ -3,7 +3,7 @@ import { Building2, TriangleAlert, UserRound, Users } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import type { WhatsAppLinkControls } from "@/lib/whatsapp-link-fixture";
+import type { WhatsAppLinkControls } from "@/lib/whatsapp-link";
 import { Select } from "./Select";
 import { WHATSAPP_HOLDER_CHOICES, WHATSAPP_SETUP_SCOPES, type WhatsAppHolderChoice } from "../../shared/whatsapp-link-setup";
 import type { WhatsAppChatScope, WhatsAppPick } from "../../shared/whatsapp-numbers";
@@ -14,7 +14,7 @@ const CHOICE_TEXT = {
   several: { title: "apps.whatsapp.link.who.several", hint: "apps.whatsapp.link.who.several.hint", icon: Users },
 } as const;
 
-const SCOPE_TEXT: Record<WhatsAppChatScope, "apps.whatsapp.numbers.scope.all" | "apps.whatsapp.numbers.scope.new" | "apps.whatsapp.link.scope.chosen"> = {
+export const SCOPE_TEXT: Record<WhatsAppChatScope, "apps.whatsapp.numbers.scope.all" | "apps.whatsapp.numbers.scope.new" | "apps.whatsapp.link.scope.chosen"> = {
   all: "apps.whatsapp.numbers.scope.all",
   new: "apps.whatsapp.numbers.scope.new",
   chosen: "apps.whatsapp.link.scope.chosen",
@@ -24,7 +24,7 @@ const PICKS: readonly WhatsAppPick[] = ["free", "turns"];
 
 const labelClass = "text-[13px] font-medium leading-5 text-ink";
 
-function PickSwitch({ value, onChange }: { value: WhatsAppPick; onChange: (value: WhatsAppPick) => void }) {
+export function PickSwitch({ value, onChange }: { value: WhatsAppPick; onChange: (value: WhatsAppPick) => void }) {
   return (
     <div role="group" aria-label={t("apps.whatsapp.link.who.pick")} className="grid grid-cols-2 gap-1 rounded-full bg-inset p-1">
       {PICKS.map((pick) => (
@@ -75,9 +75,10 @@ export function WhatsAppLinkWho({ link }: { link: WhatsAppLinkControls }) {
           type="text"
           autoComplete="off"
           maxLength={60}
+          placeholder={link.linkedPhone}
           value={setup.name}
           onChange={(event) => changeSetup({ name: event.target.value })}
-          className="h-8 min-w-0 rounded-lg bg-raised px-3 text-[13px] text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          className="h-8 min-w-0 rounded-lg bg-raised px-3 text-[13px] text-ink placeholder:text-ink-tertiary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
         />
       </div>
 
@@ -121,6 +122,10 @@ export function WhatsAppLinkWho({ link }: { link: WhatsAppLinkControls }) {
         <TriangleAlert size={14} aria-hidden="true" className="mt-px shrink-0" />
         <span>{t("apps.whatsapp.link.bulkNote")}</span>
       </p>
+
+      {link.saveProblem && (
+        <p role="alert" className="text-[12px] leading-4 text-danger">{t(link.saveProblem === "gone" ? "apps.whatsapp.link.saveGone" : "apps.whatsapp.link.saveFailed")}</p>
+      )}
     </div>
   );
 }

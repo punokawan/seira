@@ -7,6 +7,7 @@ import { providerProblem, startProblem, type GroupAuthority, type PlannedTask, t
 import type { BoundProvider, ProviderBinder } from "./provider-binding.ts";
 import { removeNativeLogs } from "../drivers/native.ts";
 import { safetyFloorBlock, safetyFloorClears, safetyFloorOn } from "../safety-floor-gate.ts";
+import { DEFAULT_KEPT_LIMITS, type TaskChanges } from "./kept-changes.ts";
 import type { GroupRunner, TaskRun, TaskRunResult } from "./scheduler.ts";
 import { countTurns, type TaskSpending } from "./spending.ts";
 import { WorkspaceRefusal, type GroupWorkspaces, type OpenWorkspace } from "./workspaces.ts";
@@ -58,7 +59,7 @@ const systemFor = (task: PlannedTask) => [
   "You do one task of a larger job. The person approved it, and other helpers do the other tasks.",
   "Do only this task. Nobody can answer a question or approve an action while you work, and you cannot give work to others.",
   task.access === "write"
-    ? `You work in a copy of the person's folder. You may change only these paths in it, as JSON: ${JSON.stringify(task.writes)}. If you change anything else, all your changes are lost.`
+    ? `You work in a copy of the person's folder. You may change only these paths in it, as JSON: ${JSON.stringify(task.writes)}. If you change anything else, all your changes are lost. Tasks that wait for yours can read the changed copy. The person sees which files you changed and decides whether to bring them into their folder, so say in your last message what you changed and why. A link, a file or folder whose name starts with .git, and the settings of an AI engine in a project (.mcp.json, .claude/, .codex/ and the like) are never brought in. Files that the folder's .gitignore covers are left out, and more than ${DEFAULT_KEPT_LIMITS.files} files or ${DEFAULT_KEPT_LIMITS.bytes / 1024 ** 2} MB are not kept: put a change of that kind in your last message.`
     : "You cannot change files or run commands.",
   "Your last message is the whole result: put everything in it that the task asks for, and say what you could not find out or check.",
 ].join("\n");
@@ -152,7 +153,7 @@ export function createTaskRunner({ registry, current, bind, folder, workspaces, 
     const now = await current(chat, approvedBy, task, cwd);
     if (!now) return refused("Not started: its chat is gone, its bot is paused, or the person who approved it may no longer use the chat.");
     const problem = startProblem(task, now.engines, now.authority) ?? providerProblem(task, now.bound?.binding);
-    if (problem) return refused(`Not started: ${NOT_STARTED[problem.reason]}.${problem.detail ? ` ${problem.detail}` : ""}`);
+    if (problem) return { ...refused(`Not started: ${NOT_STARTED[problem.reason]}.${problem.detail ? ` ${problem.detail}` : ""}`), ...(problem.reason === "not_approved" ? { outcome: "model_not_allowed" } : {}) };
     // Security invariant: nothing is awaited from here to the turn, which goes to the very instance that was checked.
     const instance = registry.get(task.selection.instanceId), adapter = instance?.adapter;
     if (!adapter || instance !== now.bound?.instance) return refused(`Not started: ${NOT_STARTED.unknown_provider}.`);
@@ -198,13 +199,14 @@ export function createTaskRunner({ registry, current, bind, folder, workspaces, 
   /** Security invariant: called only after every process of the task has stopped, for a run that succeeded. */
   async function collect({ groupId, task, signal }: TaskRun, result: TaskRunResult): Promise<TaskRunResult> {
     if (signal.aborted) return stopped;
+    let changes: TaskChanges | undefined;
     try {
-      await workspaces.collect(groupId, task);
+      ({ changes } = await workspaces.collect(groupId, task));
     } catch (error) {
       if (error instanceof WorkspaceRefusal) return { ok: false, outcome: "denied", text: `Its changes were not kept: ${error.message}.` };
       throw error;
     }
-    return signal.aborted ? stopped : result;
+    return signal.aborted ? stopped : { ...result, ...(result.ok && changes ? { changes } : {}) };
   }
 
   return {
