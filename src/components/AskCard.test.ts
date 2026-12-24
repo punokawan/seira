@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { createElement, type KeyboardEvent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -32,6 +33,18 @@ describe("AskCard", () => {
     const base = { ariaLabel: "Key", title: "API key" };
     expect(renderToStaticMarkup(createElement(AskCard, { ...base, onDismiss: () => {} }))).not.toContain("<button");
     expect(renderToStaticMarkup(createElement(AskCard, { ...base, onDismiss: () => {}, dismissLabel: "Not now" }))).toContain('aria-label="Not now"');
+  });
+
+  it("stays in view between the bar above the chat and the message box, however tall they are", () => {
+    const card = (stays: boolean) => classesOf(renderToStaticMarkup(createElement(AskCard, { ariaLabel: "Key", title: "API key", stays })), /^<div[^>]*class="([^"]*)"/);
+    expect(card(true)).toEqual(expect.arrayContaining(["sticky", "top-[var(--glass-top,60px)]", "bottom-[var(--composer-dock,72px)]"]));
+    expect(card(false)).not.toContain("sticky");
+  });
+
+  it("is told the message box's height by both chats", () => {
+    for (const view of ["ChatView", "GroupView"]) {
+      expect(readFileSync(new URL(`./${view}.tsx`, import.meta.url), "utf8"), view).toContain('"--composer-dock": `${composerDock.height}px`');
+    }
   });
 });
 

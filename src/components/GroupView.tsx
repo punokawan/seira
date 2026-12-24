@@ -716,7 +716,7 @@ export function GroupView({ group, inForkPanel = false }: { group: Group; inFork
         <div
           ref={transcriptRef}
           className="glass-scroller-content chat-column relative flex w-full flex-col gap-3"
-          style={{ paddingBottom: composerDock.pad }}
+          style={{ paddingBottom: composerDock.pad, "--composer-dock": `${composerDock.height}px` } as CSSProperties}
           role="log"
           aria-live="off"
           aria-label={t("room.aria", { name: group.name })}
